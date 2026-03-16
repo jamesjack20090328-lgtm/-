@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MapContainer, ImageOverlay, Marker, Popup, useMap, useMapEvents } from 'react-leaflet';
+import { supabase } from './lib/supabaseClient';
 import { MapPin, Navigation, Fish, Clock, ThumbsUp, ThumbsDown, X, MessageSquare, User, LogOut, LogIn, Home, BookOpen, Image as ImageIcon } from 'lucide-react';
 import L from 'leaflet';
 import './index.css';
@@ -177,99 +178,215 @@ const MapZoomControl = () => {
   );
 };
 
-// 全屏网关欢迎/登录页组件
 const AuthPage = ({ onLoginSuccess }) => {
   const [isRegister, setIsRegister] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-
-    // 获取本地存储的用户列表 (模拟数据库)
-    const usersStr = localStorage.getItem('rf4_users');
-    const users = usersStr ? JSON.parse(usersStr) : [];
+    setLoading(true);
 
     if (isRegister) {
-      if (users.find(u => u.username === username)) {
+      // 检查是否已被注册
+      const { data: existingUser, error: checkError } = await supabase
+        .from('users')
+        .select('username')
+        .eq('username', username)
+        .single();
+
+      if (existingUser) {
         setError('该用户名已被注册！');
+        setLoading(false);
         return;
       }
-      users.push({ username, password });
-      localStorage.setItem('rf4_users', JSON.stringify(users));
-      onLoginSuccess(username);
+
+      // 实行注册 (明文密码仅供测试)
+      const { error: insertError } = await supabase
+        .from('users')
+        .insert([{ username, password }]);
+
+      if (insertError) {
+        setError('注册失败: ' + insertError.message);
+      } else {
+        onLoginSuccess(username);
+      }
     } else {
-      const user = users.find(u => u.username === username && u.password === password);
+      // 登录查询
+      const { data: user, error: loginError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('username', username)
+        .eq('password', password)
+        .single();
+
       if (user) {
         onLoginSuccess(username);
       } else {
         setError('用户名或密码错误！');
       }
     }
+    setLoading(false);
   };
 
   return (
     <div style={{
-      width: '100vw', height: '100vh', background: 'var(--bg-dark)',
-      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      position: 'relative', overflow: 'hidden'
+      width: '100vw',
+      height: '100vh',
+      backgroundImage: 'url("/上鱼.png")',
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative'
     }}>
-      {/* 沉浸式背景装饰 */}
+      {/* 沉浸式暗化遮罩层 */}
       <div style={{
-        position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-        width: '600px', height: '600px', background: 'radial-gradient(circle, rgba(0,229,255,0.1) 0%, rgba(0,0,0,0) 70%)',
-        zIndex: 0, pointerEvents: 'none'
+        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+        background: 'linear-gradient(135deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.15) 100%)',
+        zIndex: 0
       }}></div>
 
-      <div style={{ zIndex: 1, textAlign: 'center', marginBottom: '40px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '16px' }}>
-          <Fish color="var(--brand-primary)" size={48} />
-          <h1 className="text-gradient" style={{ fontSize: '2.5rem', fontWeight: 800, letterSpacing: '1px', margin: 0 }}>
-            RF4.Gravity
-          </h1>
+      <div style={{
+        zIndex: 1,
+        display: 'flex',
+        width: '900px',
+        maxWidth: '95vw',
+        height: '520px',
+        background: 'rgba(10, 14, 18, 0.18)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+        borderRadius: '24px',
+        boxShadow: '0 32px 64px rgba(0,0,0,0.5)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        overflow: 'hidden'
+      }}>
+        {/* 左侧品牌展示区 */}
+        <div style={{
+          flex: 1,
+          padding: '48px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          background: 'linear-gradient(to right, rgba(0, 0, 0, 0.6), transparent)',
+          color: '#fff'
+        }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
+              <h1 style={{ fontSize: '2.8rem', fontWeight: 900, margin: 0, color: '#fff', letterSpacing: '4px' }}>
+                俄钓<span style={{ color: '#00e5ff' }}>社区</span>
+              </h1>
+            </div>
+            <p style={{ fontSize: '1.2rem', color: 'rgba(255,255,255,0.8)', lineHeight: 1.6, fontWeight: 300 }}>
+              探索每一个隐秘钓点，<br />与顶级钓手分享渔获时刻。
+            </p>
+          </div>
+
+          <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.4)' }}>
+            © {new Date().getFullYear()} RF4 Community. All rights reserved.
+          </div>
         </div>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', margin: 0 }}>欢迎来到俄罗斯钓鱼4 玩家交流社区</p>
+
+        {/* 右侧表单区 */}
+        <div style={{
+          width: '400px',
+          background: 'rgba(10, 15, 20, 0.45)',
+          padding: '48px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          borderLeft: '1px solid rgba(255,255,255,0.05)'
+        }}>
+          <h2 style={{ fontSize: '1.8rem', fontWeight: 600, color: '#fff', margin: '0 0 8px 0' }}>
+            {isRegister ? '加入社区' : '欢迎回来'}
+          </h2>
+          <p style={{ color: 'rgba(255,255,255,0.5)', marginBottom: '32px', fontSize: '0.95rem' }}>
+            {isRegister ? '带上你的钓具，开启新的征程' : '登录你的账户以继续探索'}
+          </p>
+
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div>
+              <input
+                className="login-input-focus"
+                style={{
+                  width: '100%', padding: '14px 16px', borderRadius: '12px',
+                  background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#fff', fontSize: '1rem', outline: 'none', transition: 'all 0.3s',
+                  boxSizing: 'border-box'
+                }}
+                placeholder="用户名" value={username} onChange={e => setUsername(e.target.value)} required
+              />
+            </div>
+            <div>
+              <input
+                type="password"
+                className="login-input-focus"
+                style={{
+                  width: '100%', padding: '14px 16px', borderRadius: '12px',
+                  background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#fff', fontSize: '1rem', outline: 'none', transition: 'all 0.3s',
+                  boxSizing: 'border-box'
+                }}
+                placeholder="密码" value={password} onChange={e => setPassword(e.target.value)} required
+              />
+            </div>
+
+            {error && <div style={{ color: '#ff3366', fontSize: '0.9rem', padding: '10px', background: 'rgba(255, 51, 102, 0.1)', borderRadius: '8px', border: '1px solid rgba(255, 51, 102, 0.2)' }}>{error}</div>}
+
+            <button type="submit" disabled={loading} style={{
+              marginTop: '12px', padding: '14px', borderRadius: '12px',
+              background: 'linear-gradient(90deg, #00e5ff, #0099ff)',
+              color: '#000', fontSize: '1.1rem', fontWeight: 700,
+              cursor: 'pointer', border: 'none', transition: 'all 0.3s',
+              opacity: loading ? 0.7 : 1, boxShadow: '0 8px 16px rgba(0, 229, 255, 0.2)'
+            }}>
+              {loading ? '验证中...' : (isRegister ? '进入钓场' : '登录社区')}
+            </button>
+          </form>
+
+          <div style={{ marginTop: '32px', textAlign: 'center' }}>
+            <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.95rem' }}>
+              {isRegister ? '已有存档？' : '新渔夫报到？'}
+            </span>
+            <span
+              style={{ color: '#00e5ff', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', marginLeft: '8px', transition: '0.2s' }}
+              onClick={() => { setIsRegister(!isRegister); setError(''); }}
+            >
+              {isRegister ? '返回登录' : '点此注册'}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="glass-panel" style={{ width: '380px', padding: '32px', borderRadius: '24px', zIndex: 1, border: '1px solid rgba(0, 229, 255, 0.2)' }}>
-        <h2 style={{ fontSize: '1.4rem', margin: '0 0 24px 0', textAlign: 'center' }}>
-          {isRegister ? '加入社区' : '身份验证'}
-        </h2>
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <input className="input-glass" placeholder="用户名"
-            value={username} onChange={e => setUsername(e.target.value)} required />
-          <input className="input-glass" type="password" placeholder="密码"
-            value={password} onChange={e => setPassword(e.target.value)} required />
-
-          {error && <div style={{ color: '#ff3366', fontSize: '0.9rem', textAlign: 'center' }}>{error}</div>}
-
-          <button type="submit" className="btn btn-primary" style={{ marginTop: '8px', padding: '12px', fontSize: '1.1rem' }}>
-            {isRegister ? '立即注册并进入' : '进入社区'}
-          </button>
-        </form>
-
-        <div
-          style={{ marginTop: '24px', fontSize: '0.9rem', color: 'var(--brand-primary)', cursor: 'pointer', textAlign: 'center' }}
-          onClick={() => { setIsRegister(!isRegister); setError(''); }}
-        >
-          {isRegister ? '已有账号？返回登录' : '新渔夫报到？点此注册'}
-        </div>
-      </div>
+      {/* 行内样式注入点（为了 hover 那些不需要在外面加 css 的地方） */}
+      <style>{`
+        .login-input-focus:focus {
+          border-color: #00e5ff !important;
+          background: rgba(0, 229, 255, 0.05) !important;
+          box-shadow: 0 0 0 4px rgba(0, 229, 255, 0.1);
+        }
+        button[type="submit"]:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 12px 20px rgba(0, 229, 255, 0.3) !important;
+        }
+      `}</style>
     </div>
   );
 };
 
 // 新增点位表单弹窗组件
-const AddSpotModal = ({ isOpen, onClose, onAdd, initialCoords = null, initialMap = '老奥斯陆格湖' }) => {
+const AddSpotModal = ({ isOpen, onClose, onAdd, initialCoords = null, initialMap = '老奥斯陆格湖', currentUser }) => {
   const [formData, setFormData] = useState({
     name: '', map: initialMap, fish: '', bait: '', desc: '', tags: [], image: null,
     bite_time: '白天', gear: '浮子钓具', rig: '固定', power: '60%', depth: '100cm'
   });
 
   const AVAILABLE_TAGS = ['搬砖', '蹲星', '金币饵', '饵鱼', '刷浮子', '刷水底', '单饵', '蓝冠'];
-  const MAPS = ['别墅池塘', '旧奥格罗格湖', '蚊子湖', '克马里诺耶湖', '白河', '老奥斯陆格湖', '廓里湖', '梅德韦杰湖', '星域湖', '沃尔霍夫河', '苏拉河', '拉多加湖', '拉多加群岛', '阿赫图巴河', '下通古斯卡河', '亚马河', '挪威海'];
+  const MAPS = ['别墅池塘', '克马羚诺也湖', '埃尔克湖', '唯有诺克河', '旧奥斯特罗格湖', '白河', '廓里湖', '梅德韦杰湖', '沃尔霍夫河', '北顿涅茨河', '苏拉河', '拉多加湖', '琥珀湖', '拉多加湖群岛', '阿赫图巴河', '铜湖', '下通古斯卡河', '亚马河', '挪威海'];
 
   // 当弹窗打开或收到新的初始坐标时，更新表单
   useEffect(() => {
@@ -311,30 +428,35 @@ const AddSpotModal = ({ isOpen, onClose, onAdd, initialCoords = null, initialMap
     const parsedX = matches && matches[0] ? parseFloat(matches[0]) : 0;
     const parsedY = matches && matches[1] ? parseFloat(matches[1]) : 0;
 
-    const newSpot = {
-      id: Date.now(),
-      gameX: parsedX,
-      gameY: parsedY,
-      name: formData.name,
-      map: formData.map,
-      fish: formData.fish,
-      bait: formData.bait,
-      desc: formData.desc,
-      tags: formData.tags,
-      image: formData.image,
-      bite_time: formData.bite_time,
-      gear: formData.gear,
-      rig: formData.rig,
-      power: formData.power,
-      depth: formData.depth,
-      timestamp: Date.now(),
-      type: 'normal',
-      likes: 0,
-      dislikes: 0,
-      views: 0,
-      comments: []
+    // 插入数据库
+    const insertToDB = async () => {
+      const { data, error } = await supabase.from('spots').insert({
+        game_x: parsedX,
+        game_y: parsedY,
+        name: formData.name,
+        map: formData.map,
+        fish: formData.fish,
+        bait: formData.bait,
+        description: formData.desc,
+        tags: formData.tags,
+        image_url: formData.image, // 暂用 Base64, 生产环境应走 Storage
+        bite_time: formData.bite_time,
+        gear: formData.gear,
+        rig: formData.rig,
+        power: formData.power,
+        depth: formData.depth,
+        timestamp: Date.now(),
+        type: 'normal',
+        author: currentUser // 这里假设组件传了 currentUser 下来
+      }).select();
+
+      if (!error && data) {
+        onAdd({ ...data[0], comments: [] });
+      }
     };
-    onAdd(newSpot);
+
+    insertToDB();
+
     setFormData({
       name: '', map: initialMap, fish: '', bait: '', desc: '', tags: [], image: null,
       bite_time: '白天', gear: '浮子钓具', rig: '固定', power: '60%', depth: '100cm'
@@ -464,12 +586,12 @@ function MapSpotView({ spots, setSpots, currentUser, isModalOpen, setIsModalOpen
   const [hoverCoords, setHoverCoords] = useState(null);
   const [selectedSpotModal, setSelectedSpotModal] = useState(null); // 跟踪鼠标悬停的实时游戏坐标
 
-  const MAPS = ['全部地图', '别墅池塘', '旧奥格罗格湖', '蚊子湖', '克马里诺耶湖', '白河', '老奥斯陆格湖', '廓里湖', '梅德韦杰湖', '星域湖', '沃尔霍夫河', '苏拉河', '拉多加湖', '拉多加群岛', '阿赫图巴河', '下通古斯卡河', '亚马河', '挪威海'];
+  const MAPS = ['全部地图', '别墅池塘', '克马羚诺也湖', '埃尔克湖', '唯有诺克河', '旧奥斯特罗格湖', '白河', '廓里湖', '梅德韦杰湖', '沃尔霍夫河', '北顿涅茨河', '苏拉河', '拉多加湖', '琥珀湖', '拉多加湖群岛', '阿赫图巴河', '铜湖', '下通古斯卡河', '亚马河', '挪威海'];
 
   // 用户点击地图图片时触发坐标转换并唤起发布弹窗
   const handleMapClick = (lat, lng) => {
     // 根据当前选中的地图上下文换算为游戏坐标，如果是“全部地图”则回退到缺省配置
-    const currentContextMap = filterMap !== '全部地图' ? filterMap : '老奥斯陆格湖';
+    const currentContextMap = filterMap !== '全部地图' ? filterMap : '旧奥斯特罗格湖';
     const [gameX, gameY] = leafletToGamePos(lat, lng, currentContextMap);
 
     // 注入提取到的真实坐标供弹窗使用
@@ -479,7 +601,7 @@ function MapSpotView({ spots, setSpots, currentUser, isModalOpen, setIsModalOpen
 
   // 鼠标在地图上移动时实时推算坐标
   const handleMapMouseMove = (lat, lng) => {
-    const currentContextMap = filterMap !== '全部地图' ? filterMap : '老奥斯陆格湖';
+    const currentContextMap = filterMap !== '全部地图' ? filterMap : '旧奥斯特罗格湖';
     const [gameX, gameY] = leafletToGamePos(lat, lng, currentContextMap);
     setHoverCoords({ x: gameX, y: gameY });
   };
@@ -627,7 +749,7 @@ function MapSpotView({ spots, setSpots, currentUser, isModalOpen, setIsModalOpen
                     display: 'flex', flexDirection: 'column', cursor: 'pointer', transition: 'all 0.2s'
                   }} className="spot-card-hover" onClick={() => setSelectedSpotModal(spot)}>
                     <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '16px', lineHeight: '1.4' }}>
-                      {spot.desc || `${spot.map || '神秘水域'} 高产区域探秘记录`}
+                      {spot.description || spot.desc || `${spot.map || '神秘水域'} 高产区域探秘记录`}
                       {spot.likes >= 5 && <span style={{ marginLeft: '6px' }} title="热门点位">🔥</span>}
                       {stale && <span style={{ marginLeft: '6px', fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 'normal', border: '1px solid', padding: '2px 6px', borderRadius: '4px' }}>可能已刷新</span>}
                     </div>
@@ -693,8 +815,8 @@ function MapSpotView({ spots, setSpots, currentUser, isModalOpen, setIsModalOpen
 
                       {/* 右边大配图区 (横屏卡片比例更协调) */}
                       <div style={{ width: '130px', height: '110px', borderRadius: '12px', overflow: 'hidden', background: 'rgba(0,0,0,0.03)', position: 'relative', border: '1px solid var(--border-glass)' }}>
-                        {spot.image ? (
-                          <img src={spot.image} alt="spot cover" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        {(spot.image_url || spot.image) ? (
+                          <img src={spot.image_url || spot.image} alt="spot cover" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         ) : (
                           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', flexWrap: 'wrap', gap: '2px', padding: '6px', opacity: 0.15 }}>
                             {Array(9).fill(0).map((_, i) => <div key={i} style={{ flex: '1 0 30%', background: 'var(--text-primary)', borderRadius: '3px' }}></div>)}
@@ -790,6 +912,7 @@ function MapSpotView({ spots, setSpots, currentUser, isModalOpen, setIsModalOpen
         onClose={() => setIsModalOpen(false)}
         initialCoords={initialCoords}
         initialMap={filterMap === '全部地图' ? '老奥斯陆格湖' : filterMap}
+        currentUser={currentUser}
         onAdd={(newSpot) => {
           setSpots(prev => [newSpot, ...prev]);
         }}
@@ -1065,7 +1188,11 @@ function GuideDetailModal({ isOpen, onClose, guide, handleAddComment, currentUse
           </div>
 
           <div style={{ display: 'flex', gap: '16px', marginBottom: '40px' }}>
-            <button className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
+            <button
+              onClick={() => handleLikeGuide && handleLikeGuide(guide.id)}
+              className="btn btn-secondary"
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}
+            >
               <ThumbsUp size={18} /> 赞同该攻略 ({guide.likes})
             </button>
           </div>
@@ -1127,18 +1254,33 @@ function AddGuideModal({ isOpen, onClose, onAdd, currentUser }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title || !formData.content) return;
 
     const newGuide = {
-      ...formData,
-      id: Date.now(),
+      title: formData.title,
+      category: formData.category,
+      content: formData.content,
+      image: formData.image,
       author: currentUser || '社区隐士',
       timestamp: Date.now(),
-      views: 0, likes: 0, comments: []
+      views: 0,
+      likes: 0,
+      comments: []
     };
-    onAdd(newGuide);
+
+    // 写入 Supabase
+    const { data, error } = await supabase.from('guides').insert([newGuide]).select();
+
+    if (!error && data) {
+      onAdd(data[0]);
+    } else {
+      console.error('发布攻略失败', error);
+      // Fallback 悲观更新，防止完全没反应
+      onAdd({ ...newGuide, id: Date.now() });
+    }
+
     setFormData({ title: '', category: '新手教程', content: '', image: null });
     onClose();
   };
@@ -1195,8 +1337,175 @@ function AddGuideModal({ isOpen, onClose, onAdd, currentUser }) {
   );
 }
 
+// 个人中心组件
+function ProfileView({ currentUser, onLogout }) {
+  const [avatar, setAvatar] = useState(null);
+  const [bio, setBio] = useState('');
+  const [bioSaving, setBioSaving] = useState(false);
+  const [bioMsg, setBioMsg] = useState('');
+
+  const [oldPwd, setOldPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState('');
+
+  // 初始化：从 Supabase 读取头像和简介
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('users').select('avatar_url, bio').eq('username', currentUser).single();
+      if (data) {
+        if (data.avatar_url) setAvatar(data.avatar_url);
+        if (data.bio) setBio(data.bio);
+      }
+    })();
+  }, [currentUser]);
+
+  // 上传头像
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64 = reader.result;
+      setAvatar(base64);
+      await supabase.from('users').update({ avatar_url: base64 }).eq('username', currentUser);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // 保存简介
+  const handleSaveBio = async () => {
+    setBioSaving(true); setBioMsg('');
+    const { error } = await supabase.from('users').update({ bio }).eq('username', currentUser);
+    setBioMsg(error ? '❌ 保存失败' : '✅ 保存成功');
+    setBioSaving(false);
+    setTimeout(() => setBioMsg(''), 3000);
+  };
+
+  // 修改密码
+  const handleChangePwd = async () => {
+    setPwdMsg(''); setPwdSaving(true);
+    if (newPwd !== confirmPwd) { setPwdMsg('❌ 两次密码不一致'); setPwdSaving(false); return; }
+    if (newPwd.length < 4) { setPwdMsg('❌ 新密码至少4位'); setPwdSaving(false); return; }
+
+    const { data: user } = await supabase.from('users')
+      .select('id').eq('username', currentUser).eq('password', oldPwd).single();
+    if (!user) { setPwdMsg('❌ 旧密码错误'); setPwdSaving(false); return; }
+
+    const { error } = await supabase.from('users').update({ password: newPwd }).eq('username', currentUser);
+    if (error) { setPwdMsg('❌ 修改失败'); } else {
+      setPwdMsg('✅ 密码已更新');
+      setOldPwd(''); setNewPwd(''); setConfirmPwd('');
+    }
+    setPwdSaving(false);
+    setTimeout(() => setPwdMsg(''), 3000);
+  };
+
+  const inputStyle = {
+    width: '100%', padding: '12px 14px', borderRadius: '10px', boxSizing: 'border-box',
+    background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+    color: 'var(--text-primary)', fontSize: '0.95rem', outline: 'none'
+  };
+  const sectionStyle = {
+    background: 'rgba(255,255,255,0.04)', borderRadius: '14px',
+    padding: '24px', border: '1px solid rgba(255,255,255,0.08)'
+  };
+
+  return (
+    <div style={{ padding: '32px', maxWidth: '620px', display: 'flex', flexDirection: 'column', gap: '24px', overflowY: 'auto', height: '100%', boxSizing: 'border-box' }}>
+      <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: 0 }}>个人中心</h2>
+
+      {/* 头像区 */}
+      <div style={sectionStyle}>
+        <div style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '16px', color: 'var(--brand-primary)' }}>🖼️ 个人头像</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+          <label style={{ cursor: 'pointer', position: 'relative' }}>
+            <div style={{
+              width: '90px', height: '90px', borderRadius: '50%', overflow: 'hidden',
+              border: '2px solid var(--brand-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: 'rgba(0,229,255,0.08)', position: 'relative'
+            }}>
+              {avatar
+                ? <img src={avatar} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : <User size={40} color="var(--brand-primary)" />}
+              <div style={{
+                position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                opacity: 0, transition: '0.2s', borderRadius: '50%'
+              }} className="avatar-hover-overlay">
+                <span style={{ color: '#fff', fontSize: '1.4rem' }}>📷</span>
+              </div>
+            </div>
+            <input type="file" accept="image/*" onChange={handleAvatarChange} style={{ display: 'none' }} />
+          </label>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
+            <div style={{ fontWeight: 600, fontSize: '1.1rem', color: 'var(--text-primary)' }}>{currentUser}</div>
+            <div>社区认证渔夫</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>点击头像可更换图片</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 编辑简介 */}
+      <div style={sectionStyle}>
+        <div style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '16px', color: 'var(--brand-primary)' }}>✏️ 个人简介</div>
+        <textarea
+          style={{ ...inputStyle, resize: 'vertical', minHeight: '90px' }}
+          placeholder="介绍一下自己，比如常去的水域和最爱的鱼种..."
+          value={bio} onChange={e => setBio(e.target.value)}
+        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px' }}>
+          <button
+            onClick={handleSaveBio} disabled={bioSaving}
+            style={{ padding: '10px 24px', borderRadius: '10px', background: 'var(--brand-primary)', color: '#000', fontWeight: 700, border: 'none', cursor: 'pointer', fontSize: '0.95rem' }}
+          >
+            {bioSaving ? '保存中...' : '保存资料'}
+          </button>
+          {bioMsg && <span style={{ fontSize: '0.9rem', color: bioMsg.startsWith('✅') ? '#00e5a0' : '#ff3366' }}>{bioMsg}</span>}
+        </div>
+      </div>
+
+      {/* 修改密码 */}
+      <div style={sectionStyle}>
+        <div style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '16px', color: 'var(--brand-primary)' }}>🔒 修改密码</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <input style={inputStyle} type="password" placeholder="当前密码" value={oldPwd} onChange={e => setOldPwd(e.target.value)} />
+          <input style={inputStyle} type="password" placeholder="新密码（至少4位）" value={newPwd} onChange={e => setNewPwd(e.target.value)} />
+          <input style={inputStyle} type="password" placeholder="再次输入新密码" value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              onClick={handleChangePwd} disabled={pwdSaving}
+              style={{ padding: '10px 24px', borderRadius: '10px', background: 'rgba(0,229,255,0.15)', color: 'var(--brand-primary)', fontWeight: 700, border: '1px solid var(--brand-primary)', cursor: 'pointer', fontSize: '0.95rem' }}
+            >
+              {pwdSaving ? '验证中...' : '确认修改'}
+            </button>
+            {pwdMsg && <span style={{ fontSize: '0.9rem', color: pwdMsg.startsWith('✅') ? '#00e5a0' : '#ff3366' }}>{pwdMsg}</span>}
+          </div>
+        </div>
+      </div>
+
+      {/* 退出登录 */}
+      <div>
+        <button
+          onClick={onLogout}
+          style={{ padding: '10px 24px', borderRadius: '10px', background: 'rgba(255,51,102,0.1)', color: '#ff3366', border: '1px solid rgba(255,51,102,0.3)', fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem' }}
+        >
+          <LogOut size={16} style={{ verticalAlign: 'middle', marginRight: '6px' }} />
+          退出登录
+        </button>
+      </div>
+
+      <style>{`
+        label:hover .avatar-hover-overlay { opacity: 1 !important; }
+      `}</style>
+    </div>
+  );
+}
+
 // 攻略视图组件
-function GuideView({ guides, setGuides, currentUser, handleAddComment }) {
+function GuideView({ guides, setGuides, currentUser, handleAddComment, handleLikeGuide }) {
   const [activeCategory, setActiveCategory] = useState('全部');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedGuideModal, setSelectedGuideModal] = useState(null);
@@ -1211,7 +1520,11 @@ function GuideView({ guides, setGuides, currentUser, handleAddComment }) {
   };
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: 'var(--bg-dark)' }}>
+    <div style={{
+      flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden',
+      backgroundImage: 'url("/垂钓.png")', backgroundSize: 'cover', backgroundPosition: 'center', backgroundAttachment: 'fixed',
+      position: 'relative'
+    }}>
       {/* 顶部操作栏 */}
       <div style={{ padding: '20px 30px', borderBottom: '1px solid var(--border-glass)', background: 'var(--bg-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
@@ -1307,84 +1620,110 @@ function GuideView({ guides, setGuides, currentUser, handleAddComment }) {
         onClose={() => setSelectedGuideModal(null)}
         guide={selectedGuideModal}
         handleAddComment={handleAddComment}
+        handleLikeGuide={handleLikeGuide}
         currentUser={currentUser}
       />
     </div>
   );
 }
 
-// 核心仪表盘架构容器
 function MainApp({ currentUser, onLogout }) {
-  // --- Spots Data ---
-  const [spots, setSpots] = useState(() => {
-    const savedSpots = localStorage.getItem('rf4_spots');
-    if (savedSpots) {
-      try {
-        const parsed = JSON.parse(savedSpots);
-        return parsed.map(s => ({
-          ...s,
-          views: s.views !== undefined ? s.views : (Math.floor(Math.random() * 500) + 50)
+  const [spots, setSpots] = useState([]);
+  const [guides, setGuides] = useState([]);
+  const [loadingData, setLoadingData] = useState(true);
+
+  // --- 初始化 Supabase 数据 ---
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoadingData(true);
+      // Fetch spots (因为我们用 supabase 存储)
+      const { data: spotsData, error: spotsError } = await supabase
+        .from('spots')
+        .select(`
+          *,
+          comments (*)
+        `)
+        .order('timestamp', { ascending: false });
+
+      if (!spotsError && spotsData) {
+        // 重组数据结构以适应前端 (将 comments 数组简化为字符串数组，前端简单显示)
+        const formattedSpots = spotsData.map(spot => ({
+          ...spot,
+          comments: spot.comments ? spot.comments.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map(c => c.content) : []
         }));
-      } catch (e) {
-        console.error("Failed to parse spots from localStorage", e);
+        setSpots(formattedSpots);
+      } else {
+        console.error("Fetch spots failed", spotsError);
       }
-    }
-    return initialSpots;
-  });
 
-  // --- Guides Data ---
-  const [guides, setGuides] = useState(() => {
-    const savedGuides = localStorage.getItem('rf4_guides');
-    if (savedGuides) {
-      try { return JSON.parse(savedGuides); }
-      catch (e) { console.error("Failed to parse guides", e); }
-    }
-    return initialGuides;
-  });
+      // 获取 Guides 从 Supabase
+      const { data: guidesData, error: guidesError } = await supabase
+        .from('guides')
+        .select('*')
+        .order('timestamp', { ascending: false });
 
-  const [activeTab, setActiveTab] = useState('home'); // activeTab: home, map, guide, profile
+      if (!guidesError && guidesData) {
+        setGuides(guidesData);
+      } else {
+        console.error("Fetch guides failed", guidesError);
+        setGuides(initialGuides); // 失败时 Fallback
+      }
+
+      setLoadingData(false);
+    };
+
+    fetchData();
+  }, []);
+
+  const [activeTab, setActiveTab] = useState('home');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [expandedComments, setExpandedComments] = useState({});
   const [sortBy, setSortBy] = useState('new');
 
-  // Persistence
-  useEffect(() => {
-    localStorage.setItem('rf4_spots', JSON.stringify(spots));
-  }, [spots]);
+  // Persistence (不再同步 spots / guides 到 localStroge)
 
-  useEffect(() => {
-    localStorage.setItem('rf4_guides', JSON.stringify(guides));
-  }, [guides]);
+  // 处理地图标点点赞/踩
+  const handleVote = async (id, type) => {
+    // 乐观更新 UI
+    const targetSpot = spots.find(s => s.id === id);
+    if (!targetSpot) return;
 
-  // 处理点赞/踩
-  const handleVote = (id, type) => {
-    setSpots(spots.map(spot => {
-      if (spot.id === id) {
-        return {
-          ...spot,
-          [type]: spot[type] + 1
-        };
-      }
-      return spot;
-    }));
+    const newVal = targetSpot[type] + 1;
+    setSpots(spots.map(spot => spot.id === id ? { ...spot, [type]: newVal } : spot));
+
+    // 调用后端更新
+    await supabase.from('spots').update({ [type]: newVal }).eq('id', id);
   };
 
-  // 处理添加评论
-  const handleAddComment = (id, commentText) => {
-    if (!commentText.trim()) return;
+  // 处理攻略点赞
+  const handleLikeGuide = async (id) => {
+    const targetGuide = guides.find(g => g.id === id);
+    if (!targetGuide) return;
 
-    // 附带用户名标识
+    const newVal = (targetGuide.likes || 0) + 1;
+
+    // 乐观更新 UI
+    setGuides(guides.map(guide => guide.id === id ? { ...guide, likes: newVal } : guide));
+
+    // 如果弹窗里的是当前被点赞的，也要更新
+    // (因为 GuideView 内部状态，重新渲染会自动更新 props 里的 guide，前提是 App state 修改触发渲染)
+
+    await supabase.from('guides').update({ likes: newVal }).eq('id', id);
+  };
+  // 处理添加评论
+  const handleAddComment = async (id, commentText) => {
+    if (!commentText.trim()) return;
     const formattedComment = `[${currentUser}] ${commentText}`;
 
-    setSpots(spots.map(spot => {
-      if (spot.id === id) {
-        return {
-          ...spot,
-          comments: [formattedComment, ...spot.comments] // 最新评论放前面
-        };
-      }
-      return spot;
-    }));
+    // 乐观更新 UI
+    setSpots(spots.map(spot => spot.id === id ? { ...spot, comments: [formattedComment, ...spot.comments] } : spot));
+
+    // 后端写入
+    await supabase.from('comments').insert({
+      spot_id: id,
+      author: currentUser,
+      content: formattedComment
+    });
   };
 
   const isStale = (timestamp) => {
@@ -1399,7 +1738,12 @@ function MainApp({ currentUser, onLogout }) {
   const mapImageUrl = "/00.png";
 
   return (
-    <div style={{ display: 'flex', width: '100vw', height: '100vh', background: 'var(--bg-dark)', color: 'var(--text-primary)', overflow: 'hidden' }}>
+    <div style={{
+      display: 'flex', width: '100vw', height: '100vh', color: 'var(--text-primary)', overflow: 'hidden', position: 'relative',
+      backgroundImage: 'url("/上鱼.png")', backgroundSize: 'cover', backgroundPosition: 'center', backgroundAttachment: 'fixed'
+    }}>
+      {/* 全局遮罩，让内容区可读 */}
+
 
       {/* Sidebar 侧边栏 */}
       <nav style={{
@@ -1408,9 +1752,8 @@ function MainApp({ currentUser, onLogout }) {
       }}>
         {/* LOGO */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '24px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', marginBottom: '16px' }}>
-          <Fish color="var(--brand-primary)" size={28} />
           <h1 className="text-gradient" style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, letterSpacing: '0.5px' }}>
-            RF4.Gravity
+            俄钓社区
           </h1>
         </div>
 
@@ -1450,14 +1793,7 @@ function MainApp({ currentUser, onLogout }) {
 
         {/* 根据 activeTab 渲染不同页面 */}
         {activeTab === 'home' && (
-          <div style={{ padding: '40px', maxWidth: '800px', margin: '0 auto', textAlign: 'center', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <Fish color="var(--brand-primary)" size={64} style={{ margin: '0 auto 24px' }} opacity={0.5} />
-            <h2 style={{ fontSize: '2.4rem', marginBottom: '16px', fontWeight: 700 }}>欢迎回来, {currentUser}</h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', lineHeight: '1.6' }}>
-              这是俄罗斯钓鱼4 玩家交流社区的动态控制台。<br />
-              请在左侧菜单选择对应的功能模块以继续您的探索。
-            </p>
-          </div>
+          <div style={{ flex: 1 }} />
         )}
 
         {activeTab === 'map' && (
@@ -1476,41 +1812,30 @@ function MainApp({ currentUser, onLogout }) {
             guides={guides}
             setGuides={setGuides}
             currentUser={currentUser}
-            handleAddComment={(id, commentText) => {
+            handleAddComment={async (id, commentText) => {
               if (!commentText.trim()) return;
               const formattedComment = `[${currentUser}] ${commentText}`;
-              setGuides(guides.map(guide => {
-                if (guide.id === id) {
-                  return { ...guide, comments: [formattedComment, ...(guide.comments || [])] };
-                }
-                return guide;
-              }));
+
+              // 找到目标攻略现有的评论
+              const targetGuide = guides.find(g => g.id === id);
+              if (!targetGuide) return;
+
+              const newComments = [formattedComment, ...(targetGuide.comments || [])];
+
+              // 乐观更新 UI
+              setGuides(guides.map(guide =>
+                guide.id === id ? { ...guide, comments: newComments } : guide
+              ));
+
+              // 后端更新
+              await supabase.from('guides').update({ comments: newComments }).eq('id', id);
             }}
+            handleLikeGuide={handleLikeGuide}
           />
         )}
 
         {activeTab === 'profile' && (
-          <div style={{ padding: '40px', maxWidth: '600px' }}>
-            <h2 style={{ fontSize: '1.8rem', marginBottom: '24px', borderBottom: '1px solid rgba(0,0,0,0.1)', paddingBottom: '16px' }}>个人中心</h2>
-
-            <div className="glass-panel" style={{ padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <div style={{ width: '64px', height: '64px', borderRadius: '32px', background: 'rgba(0, 229, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <User size={32} color="var(--brand-primary)" />
-                </div>
-                <div>
-                  <h3 style={{ margin: '0 0 4px 0', fontSize: '1.4rem' }}>{currentUser}</h3>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>社区认证渔夫</div>
-                </div>
-              </div>
-
-              <div style={{ marginTop: '24px', borderTop: '1px solid rgba(0,0,0,0.1)', paddingTop: '24px' }}>
-                <button className="btn btn-primary" style={{ background: 'rgba(255, 51, 102, 0.1)', color: '#ff3366', border: '1px solid rgba(255, 51, 102, 0.2)' }} onClick={onLogout}>
-                  <LogOut size={16} /> 退出登录
-                </button>
-              </div>
-            </div>
-          </div>
+          <ProfileView currentUser={currentUser} onLogout={onLogout} />
         )}
 
       </main>
