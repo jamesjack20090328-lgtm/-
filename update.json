@@ -1,0 +1,11 @@
+{
+    "version": "0.1.0",
+    "notes": "初始正式发布版本，包含社区地图、钓点投稿与攻略分享功能。",
+    "pub_date": "2026-03-16T14:00:00Z",
+    "platforms": {
+        "windows-x86_64": {
+            "signature": "",
+            "url": "https://github.com/jamesjack20090328-lgtm/-/releases/download/v0.1.0/rf4-community_0.1.0_x64-setup.exe"
+        }
+    }
+}

@@ -32,6 +32,21 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+    "wix": {
+      "language": ["en-US"]
+    }
+  }
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "endpoints": [
+        "https://raw.githubusercontent.com/jamesjack20090328-lgtm/-/main/update.json"
+      ],
+      "dialog": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlENjNCRjU0N0ExMTFFNTkKUldSWkhoRjZWTDlqbmFHc1dXdzBaUlYybTFWNGtpUlFWOXJJOGloRjFxdTZVZjY0RGlyNkpnakMK"
+    }
   }
 }

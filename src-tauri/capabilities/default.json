@@ -6,6 +6,10 @@
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "updater:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "process:allow-restart"
   ]
 }

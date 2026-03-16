@@ -5,6 +5,10 @@ import { MapPin, Navigation, Fish, Clock, ThumbsUp, ThumbsDown, X, MessageSquare
 import L from 'leaflet';
 import './index.css';
 
+// Tauri 环境检测（Web 预览时不调用 Tauri API）
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+
 // 自定义 Marker 图标 (因为我们在使用暗黑风格)
 const createCustomIcon = (type) => {
   const color = type === 'hotspot' ? '#ff3366' : '#00e5ff';
@@ -1843,19 +1847,209 @@ function MainApp({ currentUser, onLogout }) {
   );
 }
 
+// ==========================================
+// 更新通知横幅组件 (Update Notification Banner)
+// ==========================================
+const UpdateBanner = ({ updateInfo, onDismiss, onInstall, installing }) => {
+  if (!updateInfo) return null;
+
+  return (
+    <div style={{
+      position: 'fixed',
+      bottom: '24px',
+      right: '24px',
+      zIndex: 9999,
+      width: '380px',
+      background: 'linear-gradient(135deg, rgba(10, 20, 30, 0.96) 0%, rgba(0, 30, 50, 0.96) 100%)',
+      backdropFilter: 'blur(20px)',
+      WebkitBackdropFilter: 'blur(20px)',
+      border: '1px solid rgba(0, 229, 255, 0.3)',
+      borderRadius: '16px',
+      boxShadow: '0 24px 64px rgba(0, 100, 200, 0.25), 0 0 0 1px rgba(0,229,255,0.05)',
+      overflow: 'hidden',
+      animation: 'slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+    }}>
+      <style>{`
+        @keyframes slideInUp {
+          from { opacity: 0; transform: translateY(24px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+
+      {/* 顶部进度条（更新时闪烁） */}
+      {installing && (
+        <div style={{
+          height: '3px',
+          background: 'linear-gradient(90deg, #00e5ff, #0099ff, #00e5ff)',
+          backgroundSize: '200% 100%',
+          animation: 'shimmer 1.5s infinite linear',
+        }} />
+      )}
+
+      <div style={{ padding: '20px' }}>
+        {/* 标题行 */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{
+              width: '36px', height: '36px', borderRadius: '10px',
+              background: 'linear-gradient(135deg, #00e5ff22, #0099ff33)',
+              border: '1px solid rgba(0,229,255,0.3)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '20px'
+            }}>
+              🎣
+            </div>
+            <div>
+              <div style={{ color: '#fff', fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.2 }}>
+                发现新版本可用！
+              </div>
+              <div style={{ color: 'rgba(0, 229, 255, 0.8)', fontSize: '0.8rem', marginTop: '2px' }}>
+                v{updateInfo.currentVersion} → <span style={{ color: '#00e5ff', fontWeight: 700 }}>v{updateInfo.version}</span>
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={onDismiss}
+            disabled={installing}
+            style={{
+              background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)',
+              cursor: 'pointer', padding: '4px', borderRadius: '6px',
+              transition: '0.2s', lineHeight: 1,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* 更新说明 */}
+        {updateInfo.body && (
+          <div style={{
+            background: 'rgba(255,255,255,0.04)',
+            borderLeft: '2px solid rgba(0,229,255,0.3)',
+            padding: '8px 12px', borderRadius: '0 8px 8px 0',
+            marginBottom: '16px',
+            color: 'rgba(255,255,255,0.65)', fontSize: '0.82rem', lineHeight: 1.5,
+            maxHeight: '60px', overflowY: 'auto',
+          }}>
+            {updateInfo.body}
+          </div>
+        )}
+
+        {/* 操作按钮 */}
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            onClick={onInstall}
+            disabled={installing}
+            style={{
+              flex: 1, padding: '10px', borderRadius: '10px', border: 'none',
+              background: installing
+                ? 'rgba(0, 229, 255, 0.2)'
+                : 'linear-gradient(90deg, #00e5ff, #0099ff)',
+              color: installing ? 'rgba(0,229,255,0.7)' : '#000',
+              fontWeight: 700, fontSize: '0.9rem', cursor: installing ? 'not-allowed' : 'pointer',
+              transition: 'all 0.2s',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+            }}
+          >
+            {installing ? (
+              <>
+                <span style={{ display: 'inline-block', width: '14px', height: '14px', border: '2px solid rgba(0,229,255,0.5)', borderTopColor: '#00e5ff', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+                正在更新...
+              </>
+            ) : '⬇ 立即更新'}
+          </button>
+          <button
+            onClick={onDismiss}
+            disabled={installing}
+            style={{
+              padding: '10px 16px', borderRadius: '10px',
+              background: 'rgba(255,255,255,0.05)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              color: 'rgba(255,255,255,0.5)',
+              fontSize: '0.85rem', cursor: 'pointer', transition: '0.2s',
+            }}
+          >
+            稍后
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // 顶层路由容器
 export default function App() {
   // 不再有免密记忆，每次打开均要求重新登录
   const [currentUser, setCurrentUser] = useState(null);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri) return;
+
+    let unlisten;
+    const setupListener = async () => {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        unlisten = await listen('update-available', (event) => {
+          setUpdateInfo(event.payload);
+        });
+      } catch (e) {
+        console.warn('[Updater] 事件监听失败:', e);
+      }
+    };
+
+    setupListener();
+    return () => { if (unlisten) unlisten(); };
+  }, []);
+
+  const handleInstallUpdate = async () => {
+    if (!isTauri || !updateInfo) return;
+    setInstalling(true);
+    try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check();
+      if (update) {
+        await update.downloadAndInstall();
+        const { relaunch } = await import('@tauri-apps/plugin-process');
+        await relaunch();
+      }
+    } catch (e) {
+      console.error('[Updater] 更新安装失败:', e);
+      setInstalling(false);
+    }
+  };
 
   if (!currentUser) {
-    return <AuthPage onLoginSuccess={(username) => setCurrentUser(username)} />;
+    return (
+      <>
+        <AuthPage onLoginSuccess={(username) => setCurrentUser(username)} />
+        <UpdateBanner
+          updateInfo={updateInfo}
+          onDismiss={() => setUpdateInfo(null)}
+          onInstall={handleInstallUpdate}
+          installing={installing}
+        />
+      </>
+    );
   }
 
   return (
-    <MainApp
-      currentUser={currentUser}
-      onLogout={() => setCurrentUser(null)}
-    />
+    <>
+      <MainApp
+        currentUser={currentUser}
+        onLogout={() => setCurrentUser(null)}
+      />
+      <UpdateBanner
+        updateInfo={updateInfo}
+        onDismiss={() => setUpdateInfo(null)}
+        onInstall={handleInstallUpdate}
+        installing={installing}
+      />
+    </>
   );
 }
+
